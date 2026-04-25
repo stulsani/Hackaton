@@ -1,0 +1,11 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.Python
+*.db
+.env
+.env.*
+.DS_Store
+.pytest_cache/
+*.canvas.status.json

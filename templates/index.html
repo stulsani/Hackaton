@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Flight Design Co. | Ops Hub</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-wrap">
+          <div class="brand">Flight Design Co. Ops Hub</div>
+          <div class="tagline">Projects, billing, and execution in one place</div>
+        </div>
+        <a class="top-link" href="#">Today: 4 deliverables due</a>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="layout">
+        <aside class="panel sidebar">
+          <h2>Sections</h2>
+          <ul class="nav-list">
+            <li>
+              <a class="nav-link" href="#section-overview">Overview</a>
+            </li>
+            <li>
+              <a class="nav-link" href="#section-ai">AI &amp; Assistant</a>
+            </li>
+            <li>
+              <a class="nav-link" href="#section-client-health">Client health</a>
+            </li>
+            <li>
+              <a class="nav-link" href="#section-projects">Projects</a>
+            </li>
+            <li>
+              <a class="nav-link" href="#section-clients">Clients</a>
+            </li>
+            <li>
+              <a class="nav-link" href="#section-invoices">Invoices</a>
+            </li>
+            <li>
+              <a class="nav-link" href="#section-tasks">Tasks</a>
+            </li>
+            <li>
+              <a class="nav-link" href="#section-time">Time</a>
+            </li>
+          </ul>
+        </aside>
+
+        <section class="main-content">
+          <section id="section-overview" class="panel section-anchor">
+            <h1>Overview</h1>
+            <p class="hint">Everything across projects, clients, invoicing, and team execution.</p>
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <span>Monthly Revenue</span>
+                <strong>{{ data.kpis.monthly_revenue }}</strong>
+              </div>
+              <div class="kpi-card">
+                <span>Outstanding</span>
+                <strong>{{ data.kpis.outstanding_invoices }}</strong>
+              </div>
+              <div class="kpi-card">
+                <span>Active Projects</span>
+                <strong>{{ data.kpis.active_projects }}</strong>
+              </div>
+            </div>
+          </section>
+
+          <section id="section-ai" class="panel ai-panel section-anchor">
+            <h2>AI Insights</h2>
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <span>Cashflow Risk Score</span>
+                <strong>{{ data.ai_insights.cashflow_risk_score }}</strong>
+              </div>
+              <div class="kpi-card">
+                <span>Delivery Risk Score</span>
+                <strong>{{ data.ai_insights.delivery_risk_score }}</strong>
+              </div>
+              <div class="kpi-card">
+                <span>Overdue Exposure</span>
+                <strong>{{ data.ai_insights.overdue_total }}</strong>
+              </div>
+            </div>
+
+            <div class="split-grid">
+              <div>
+                <h3>Recommended Actions</h3>
+                <ul class="list compact-list">
+                  {% for action in data.ai_insights.action_items %}
+                  <li>{{ action }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
+              <div>
+                <h3>Top At-Risk Projects</h3>
+                <ul class="list compact-list">
+                  {% for project in data.ai_insights.top_at_risk_projects %}
+                  <li>{{ project.name }} ({{ project.progress }}%)</li>
+                  {% endfor %}
+                </ul>
+              </div>
+            </div>
+
+            <div class="draft-tools">
+              <h3>Generate Follow-up Draft</h3>
+              <div class="draft-buttons">
+                {% for draft in data.ai_insights.followup_drafts %}
+                <button class="draft-btn" type="button" data-draft-index="{{ loop.index0 }}">
+                  {{ draft.label }}
+                </button>
+                {% endfor %}
+              </div>
+              <textarea id="draftOutput" class="draft-output" readonly>
+Click one option to generate a ready message draft.
+              </textarea>
+            </div>
+
+            <div class="assistant-tools">
+              <h3>Ops Assistant</h3>
+              <p class="assistant-hint">
+                Ask in plain language or use quick prompts. Example:
+                <code>Show me invoices &gt; $2K overdue more than 7 days</code>
+              </p>
+              <div class="assistant-chips">
+                <button type="button" class="chip-btn" data-prompt-id="focus_today">
+                  What should I focus on today?
+                </button>
+                <button type="button" class="chip-btn" data-prompt-id="clients_at_risk">
+                  Which clients are at risk this week?
+                </button>
+                <button type="button" class="chip-btn" data-prompt-id="blockers">Summarize all blockers</button>
+                <button type="button" class="chip-btn" data-prompt-id="weekly_update">
+                  Draft weekly client update
+                </button>
+              </div>
+              <div class="assistant-input-row">
+                <input
+                  id="assistantMessage"
+                  class="assistant-input"
+                  type="text"
+                  placeholder="Ask the assistant..."
+                  autocomplete="off"
+                />
+                <button id="assistantSend" type="button" class="assistant-send">Ask</button>
+              </div>
+              <pre id="assistantOutput" class="assistant-output">Assistant answers appear here.</pre>
+            </div>
+
+            <div class="workflow-feed">
+              <h3>Workflow automations</h3>
+              <ul class="list compact-list workflow-list">
+                {% for ev in data.workflow_events %}
+                <li>
+                  <span class="workflow-type">{{ ev.event_type }}</span>
+                  {{ ev.summary }}
+                  {% if ev.created_at %}
+                  <small class="workflow-time">{{ ev.created_at }}</small>
+                  {% endif %}
+                </li>
+                {% endfor %}
+              </ul>
+            </div>
+          </section>
+
+          <section id="section-client-health" class="panel client-health-panel section-anchor">
+            <h2>Client health score</h2>
+            <p class="client-health-lead">
+              One view per account: cash, delivery, and scope signals. Use it to decide where to lean in before
+              problems compound.
+            </p>
+            <div class="client-health-scroll">
+              <div class="client-health-grid">
+              {% for ch in data.client_health %}
+              <article class="health-card health-tier--{{ ch.tier }}">
+                <header class="health-card-head">
+                  <strong class="health-client-name">{{ ch.name }}</strong>
+                  <span class="health-tier-badge" title="{{ ch.tier_label }}">
+                    <span class="health-dot" aria-hidden="true"></span>
+                    {{ ch.tier_label }}
+                  </span>
+                </header>
+                <ul class="health-reasons">
+                  {% for reason in ch.reasons %}
+                  <li>{{ reason }}</li>
+                  {% endfor %}
+                </ul>
+                <p class="health-action">
+                  <span class="health-action-label">Suggested action:</span>
+                  {{ ch.suggested_action }}
+                </p>
+              </article>
+              {% endfor %}
+              </div>
+            </div>
+          </section>
+
+          <section id="section-projects" class="panel section-anchor">
+            <h2>Projects</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Client</th>
+                    <th>Budget</th>
+                    <th>Used</th>
+                    <th>Progress</th>
+                    <th>Billing</th>
+                    <th>Phase</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for project in data.projects %}
+                  <tr>
+                    <td>{{ project.name }}</td>
+                    <td>{{ project.client }}</td>
+                    <td>{{ project.budget }}</td>
+                    <td>{{ project.used }}</td>
+                    <td>
+                      <div class="progress-track">
+                        <div class="progress-fill" data-progress="{{ project.progress }}"></div>
+                      </div>
+                      <small>{{ project.progress }}%</small>
+                    </td>
+                    <td>{{ project.billing_status }}</td>
+                    <td>{{ project.phase }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="split-grid">
+            <section id="section-clients" class="panel section-anchor">
+              <h2>Clients</h2>
+              <ul class="list scroll-list">
+                {% for client in data.clients %}
+                <li>
+                  <div><strong>{{ client.name }}</strong></div>
+                  <div>{{ client.contact }}</div>
+                  <div>Outstanding: {{ client.outstanding }}</div>
+                </li>
+                {% endfor %}
+              </ul>
+            </section>
+
+            <section id="section-invoices" class="panel section-anchor">
+              <div class="tasks-header">
+                <h2>Invoices</h2>
+                <label for="invoiceFilter" class="sort-label">Show</label>
+                <select id="invoiceFilter" class="sort-select">
+                  <option value="all">All</option>
+                  <option value="overdue">Overdue</option>
+                  <option value="sent">Sent</option>
+                  <option value="partial">Partial</option>
+                  <option value="paid">Paid</option>
+                  <option value="draft">Draft</option>
+                </select>
+              </div>
+              <input
+                id="invoiceClientSearch"
+                class="sort-select client-search"
+                type="text"
+                placeholder="Search client name..."
+              />
+              <ul class="list scroll-list">
+                {% for invoice in data.invoices %}
+                <li
+                  data-invoice-status="{{ invoice.status|lower }}"
+                  data-invoice-client="{{ invoice.client|lower }}"
+                >
+                  <div><strong>{{ invoice.id }}</strong> | {{ invoice.client }}</div>
+                  <div>Status: <span class="badge">{{ invoice.status }}</span></div>
+                  <div>Total: {{ invoice.amount }} | Paid: {{ invoice.paid_amount }}</div>
+                  <div>Balance Due: {{ invoice.balance_due }}</div>
+                  {% if invoice.status == 'Overdue' and invoice.days_overdue %}
+                  <div>Days overdue: {{ invoice.days_overdue }}</div>
+                  {% endif %}
+                  {% if invoice.sent_date %}
+                  <div><small>Sent: {{ invoice.sent_date }}</small></div>
+                  {% endif %}
+                </li>
+                {% endfor %}
+              </ul>
+            </section>
+          </section>
+
+          <section class="split-grid">
+            <section id="section-tasks" class="panel section-anchor">
+              <div class="tasks-header">
+                <h2>Tasks</h2>
+                <label for="taskSort" class="sort-label">Sort</label>
+                <select id="taskSort" class="sort-select">
+                  <option value="high_to_low">Priority: High -> Low</option>
+                  <option value="low_to_high">Priority: Low -> High</option>
+                </select>
+              </div>
+              <ul id="taskList" class="list task-list scroll-list">
+                {% for task in data.tasks %}
+                <li data-priority="{{ task.priority|lower }}">
+                  <label>
+                    <input type="checkbox" />
+                    <span>{{ task.task }}</span>
+                  </label>
+                  <div>{{ task.project }} | Priority: {{ task.priority }}</div>
+                </li>
+                {% endfor %}
+              </ul>
+            </section>
+
+            <section id="section-time" class="panel section-anchor">
+              <h2>Time Log</h2>
+              <ul class="list scroll-list">
+                {% for entry in data.time_entries %}
+                <li>
+                  <div><strong>{{ entry.person }}</strong> — {{ entry.project }}</div>
+                  <div>{{ entry.hours }} | {{ entry.date }}</div>
+                </li>
+                {% endfor %}
+              </ul>
+              <div class="totals">
+                <div>Weekly total: <strong>41.5h</strong></div>
+                <div>Monthly total: <strong>163.0h</strong></div>
+              </div>
+            </section>
+          </section>
+        </section>
+      </div>
+    </main>
+
+    <script id="followupDrafts" type="application/json">
+      {{ data.ai_insights.followup_drafts | tojson }}
+    </script>
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+  </body>
+</html>
