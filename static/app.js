@@ -132,3 +132,24 @@ chipButtons.forEach((btn) => {
     }
   });
 });
+
+const agencySelect = document.getElementById("agencySelect");
+if (agencySelect) {
+  agencySelect.addEventListener("change", async () => {
+    const agencyId = agencySelect.value;
+    try {
+      const response = await fetch("/api/agency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agency_id: agencyId }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error || "Could not switch profile.");
+      }
+      window.location.reload();
+    } catch (err) {
+      window.alert(err.message);
+    }
+  });
+}

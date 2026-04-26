@@ -3,17 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Flight Design Co. | Ops Hub</title>
+    <title>OpsPilot | {{ browser_title_suffix }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body>
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand-wrap">
-          <div class="brand">Flight Design Co. Ops Hub</div>
-          <div class="tagline">Projects, billing, and execution in one place</div>
+          <div class="brand">OpsPilot</div>
+          <div class="tagline">{{ current_agency_label }}</div>
         </div>
-        <a class="top-link" href="#">Today: 4 deliverables due</a>
+        <div class="topbar-actions">
+          <label class="agency-switcher">
+            <span class="agency-switcher-label">Demo profile</span>
+            <select id="agencySelect" class="agency-select" aria-label="Switch demo profile">
+              {% for opt in agency_options %}
+              <option value="{{ opt.id }}" {% if opt.id == data.agency_id %}selected{% endif %}>{{ opt.label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <a class="top-link" href="#">Today: 4 deliverables due</a>
+        </div>
       </div>
     </header>
 
@@ -171,6 +181,10 @@ Click one option to generate a ready message draft.
             <p class="client-health-lead">
               One view per account: cash, delivery, and scope signals. Use it to decide where to lean in before
               problems compound.
+            </p>
+            <p class="hint health-config-hint">
+              Health scoring for this profile: <code>config/{{ data.health_config_file }}</code>
+              — switch <strong>Demo profile</strong> in the header to compare balanced vs stricter JSON rules and different sample data.
             </p>
             <div class="client-health-scroll">
               <div class="client-health-grid">

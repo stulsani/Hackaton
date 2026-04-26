@@ -20,6 +20,43 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.agency-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: #c9baa2;
+}
+
+.agency-switcher-label {
+  white-space: nowrap;
+}
+
+.agency-select {
+  font-family: inherit;
+  font-size: 0.8rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #444;
+  background: #111;
+  color: #f1eee8;
+  max-width: 320px;
+}
+
+.agency-select:focus {
+  outline: 2px solid #d8b16d;
+  outline-offset: 2px;
 }
 
 .brand-wrap {
@@ -146,6 +183,16 @@ h1 {
 .hint {
   margin: 0;
   color: #d4c5aa;
+}
+
+.health-config-hint {
+  margin-top: 8px;
+  font-size: 0.82rem;
+}
+
+.health-config-hint code {
+  font-size: 0.78em;
+  color: #e8d9b8;
 }
 
 .kpi-grid {

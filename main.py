@@ -1,13 +1,36 @@
+import json
 import re
 import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, has_request_context, jsonify, render_template, request
 
 app = Flask(__name__)
 
-DB_PATH = Path(__file__).with_name("ops_hub.db")
+BASE_DIR = Path(__file__).resolve().parent
+CONFIG_DIR = BASE_DIR / "config"
+AGENCY_COOKIE = "ops_agency"
+DEFAULT_AGENCY = "balanced"
+
+AGENCIES = {
+    "balanced": {
+        "label": "Balanced rules (sample studio)",
+        "browser_title": "Balanced profile",
+        "studio_name": "OpsPilot",
+        "db_filename": "ops_balanced.db",
+        "health_config": "health_balanced.json",
+        "monthly_revenue_display": "$42,300",
+    },
+    "strict": {
+        "label": "Stricter rules (North Loop Collective)",
+        "browser_title": "Strict profile",
+        "studio_name": "OpsPilot",
+        "db_filename": "ops_strict.db",
+        "health_config": "health_strict.json",
+        "monthly_revenue_display": "$51,200",
+    },
+}
 
 SEED_PROJECTS = [
     ("Blue Peak Rebrand", "Blue Peak", "$12,000", "$8,400", 70, "On Track", "Design"),
@@ -93,15 +116,116 @@ SEED_TIME_ENTRIES = [
     ("Maya", "Paper & Pine Seasonal Promo", "2.8h", "Mon"),
 ]
 
+NORTH_SEED_PROJECTS = [
+    ("Signal Labs Platform Sprint", "Signal Labs", "$24,000", "$21,800", 91, "Invoice Pending", "Launch"),
+    ("Harbor Apps Mobile Relaunch", "Harbor Apps", "$18,000", "$7,200", 40, "Needs Review", "Build"),
+    ("Figment AI Brand System", "Figment AI", "$32,000", "$19,500", 61, "On Track", "Design"),
+    ("Beacon Health Portal UX", "Beacon Health", "$14,500", "$8,900", 52, "Needs Review", "Discovery"),
+    ("Copperfield Coffee Rebrand", "Copperfield Coffee", "$9,200", "$2,100", 22, "On Track", "Strategy"),
+]
+
+NORTH_SEED_CLIENTS = [
+    ("Signal Labs", "billing@signallabs.io", "$8,200"),
+    ("Harbor Apps", "ops@harborapps.com", "$11,400"),
+    ("Figment AI", "finance@figment.ai", "$3,900"),
+    ("Beacon Health", "vendor@beaconhealth.org", "$2,850"),
+    ("Copperfield Coffee", "hello@copperfield.coffee", "$0"),
+]
+
+NORTH_SEED_INVOICES = [
+    ("NLC-104", "Signal Labs", "Overdue", "$12,000", "$3,000", "2025-12-01", 28),
+    ("NLC-105", "Harbor Apps", "Overdue", "$11,400", "$0", "2025-12-18", 22),
+    ("NLC-106", "Figment AI", "Partial", "$19,500", "$12,000", "2026-01-05", 0),
+    ("NLC-107", "Beacon Health", "Partial", "$4,000", "$1,000", "2026-01-12", 0),
+    ("NLC-108", "Copperfield Coffee", "Sent", "$2,100", "$0", "2026-01-20", 0),
+    ("NLC-109", "Signal Labs", "Paid", "$5,000", "$5,000", "2025-11-15", 0),
+]
+
+NORTH_SEED_WORKFLOW_EVENTS = [
+    (
+        "trigger",
+        "Invoice NLC-105 sent → principal follow-up scheduled for "
+        + (date.today() + timedelta(days=2)).isoformat(),
+    ),
+    ("trigger", "Overdue NLC-104 → finance thread + pause launch scope until payment plan"),
+    ("info", "North Loop policy: stricter health JSON flags AR earlier than balanced profile"),
+    ("info", "Automation: partial balance → weekly AR stand-up item"),
+]
+
+NORTH_SEED_TASKS = [
+    ("Collect payment plan for NLC-104", "Signal Labs Platform Sprint", "High"),
+    ("Unblock Harbor App Store assets", "Harbor Apps Mobile Relaunch", "High"),
+    ("Figment brand approvals round 2", "Figment AI Brand System", "Medium"),
+    ("Beacon stakeholder workshop deck", "Beacon Health Portal UX", "Medium"),
+    ("Copperfield packaging proofs", "Copperfield Coffee Rebrand", "Low"),
+    ("Prep board slide on AR aging", "Operations", "High"),
+]
+
+NORTH_SEED_TIME_ENTRIES = [
+    ("Jordan", "Signal Labs Platform Sprint", "7.0h", "Mon"),
+    ("Sam", "Harbor Apps Mobile Relaunch", "5.5h", "Tue"),
+    ("Jordan", "Figment AI Brand System", "6.0h", "Wed"),
+    ("Riley", "Beacon Health Portal UX", "4.0h", "Thu"),
+    ("Sam", "Copperfield Coffee Rebrand", "3.0h", "Fri"),
+]
+
+AGENCY_SEEDS = {
+    "balanced": {
+        "projects": SEED_PROJECTS,
+        "clients": SEED_CLIENTS,
+        "invoices": SEED_INVOICES,
+        "workflow_events": SEED_WORKFLOW_EVENTS,
+        "tasks": SEED_TASKS,
+        "time_entries": SEED_TIME_ENTRIES,
+    },
+    "strict": {
+        "projects": NORTH_SEED_PROJECTS,
+        "clients": NORTH_SEED_CLIENTS,
+        "invoices": NORTH_SEED_INVOICES,
+        "workflow_events": NORTH_SEED_WORKFLOW_EVENTS,
+        "tasks": NORTH_SEED_TASKS,
+        "time_entries": NORTH_SEED_TIME_ENTRIES,
+    },
+}
+
+
+def get_current_agency_id():
+    if not has_request_context():
+        return DEFAULT_AGENCY
+    aid = request.cookies.get(AGENCY_COOKIE, DEFAULT_AGENCY)
+    if aid not in AGENCIES:
+        return DEFAULT_AGENCY
+    return aid
+
+
+def get_db_path(agency_id=None):
+    aid = agency_id or get_current_agency_id()
+    return BASE_DIR / AGENCIES[aid]["db_filename"]
+
 
 def get_db_connection():
-    connection = sqlite3.connect(DB_PATH)
+    connection = sqlite3.connect(get_db_path())
     connection.row_factory = sqlite3.Row
     return connection
 
 
-def initialize_db():
-    with get_db_connection() as connection:
+def load_health_config(agency_id: str) -> dict:
+    path = CONFIG_DIR / AGENCIES[agency_id]["health_config"]
+    if not path.is_file():
+        path = CONFIG_DIR / AGENCIES[DEFAULT_AGENCY]["health_config"]
+    with open(path, encoding="utf-8") as fp:
+        data = json.load(fp)
+    data.pop("_comment", None)
+    return data
+
+
+def initialize_db(agency_id: str):
+    if agency_id not in AGENCIES:
+        return
+    seeds = AGENCY_SEEDS[agency_id]
+    db_path = get_db_path(agency_id)
+    with sqlite3.connect(db_path) as connection:
+        connection.row_factory = sqlite3.Row
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS projects (
@@ -189,13 +313,19 @@ def initialize_db():
             """
         )
 
-        refresh_seed_data(connection)
+        refresh_seed_data(connection, seeds)
         connection.commit()
 
 
-def refresh_seed_data(connection):
-    # Keep demo data deterministic even if a previous DB had fewer rows.
-    if connection.execute("SELECT COUNT(*) AS count FROM projects").fetchone()["count"] < len(SEED_PROJECTS):
+def refresh_seed_data(connection, seeds):
+    sp = seeds["projects"]
+    sc = seeds["clients"]
+    si = seeds["invoices"]
+    sw = seeds["workflow_events"]
+    st = seeds["tasks"]
+    ste = seeds["time_entries"]
+
+    if connection.execute("SELECT COUNT(*) AS count FROM projects").fetchone()["count"] < len(sp):
         connection.execute("DELETE FROM projects")
         connection.executemany(
             """
@@ -203,14 +333,14 @@ def refresh_seed_data(connection):
             (name, client, budget, used, progress, billing_status, phase)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            SEED_PROJECTS,
+            sp,
         )
 
-    if connection.execute("SELECT COUNT(*) AS count FROM clients").fetchone()["count"] < len(SEED_CLIENTS):
+    if connection.execute("SELECT COUNT(*) AS count FROM clients").fetchone()["count"] < len(sc):
         connection.execute("DELETE FROM clients")
         connection.executemany(
             "INSERT INTO clients (name, contact, outstanding) VALUES (?, ?, ?)",
-            SEED_CLIENTS,
+            sc,
         )
 
     invoice_count = connection.execute("SELECT COUNT(*) AS count FROM invoices").fetchone()["count"]
@@ -220,7 +350,8 @@ def refresh_seed_data(connection):
     overdue_with_days = connection.execute(
         "SELECT COUNT(*) AS count FROM invoices WHERE status = 'Overdue' AND days_overdue > 7"
     ).fetchone()["count"]
-    if invoice_count < len(SEED_INVOICES) or partial_count < 3 or overdue_with_days < 1:
+    min_partials = 2 if len(si) < 8 else 3
+    if invoice_count < len(si) or partial_count < min_partials or overdue_with_days < 1:
         connection.execute("DELETE FROM invoices")
         connection.executemany(
             """
@@ -228,30 +359,27 @@ def refresh_seed_data(connection):
             (invoice_id, client, status, amount, paid_amount, sent_date, days_overdue)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            SEED_INVOICES,
+            si,
         )
 
     if connection.execute("SELECT COUNT(*) AS count FROM workflow_events").fetchone()["count"] == 0:
         connection.executemany(
             "INSERT INTO workflow_events (event_type, summary) VALUES (?, ?)",
-            SEED_WORKFLOW_EVENTS,
+            sw,
         )
 
-    if connection.execute("SELECT COUNT(*) AS count FROM tasks").fetchone()["count"] < len(SEED_TASKS):
+    if connection.execute("SELECT COUNT(*) AS count FROM tasks").fetchone()["count"] < len(st):
         connection.execute("DELETE FROM tasks")
         connection.executemany(
             "INSERT INTO tasks (task, project, priority) VALUES (?, ?, ?)",
-            SEED_TASKS,
+            st,
         )
 
-    if (
-        connection.execute("SELECT COUNT(*) AS count FROM time_entries").fetchone()["count"]
-        < len(SEED_TIME_ENTRIES)
-    ):
+    if connection.execute("SELECT COUNT(*) AS count FROM time_entries").fetchone()["count"] < len(ste):
         connection.execute("DELETE FROM time_entries")
         connection.executemany(
             "INSERT INTO time_entries (person, project, hours, day_label) VALUES (?, ?, ?, ?)",
-            SEED_TIME_ENTRIES,
+            ste,
         )
 
 
@@ -297,13 +425,17 @@ def load_dashboard_data():
     outstanding_total = sum(
         parse_money(item["balance_due"]) for item in invoices if item["status"] in {"Overdue", "Sent", "Partial"}
     )
+    agency_id = get_current_agency_id()
+    meta = AGENCIES[agency_id]
+    health_config = load_health_config(agency_id)
+
     kpis = {
-        "monthly_revenue": "$42,300",
+        "monthly_revenue": meta["monthly_revenue_display"],
         "outstanding_invoices": f"${outstanding_total:,.0f}",
         "active_projects": len(projects),
     }
     ai_insights = build_ai_insights(projects, invoices, tasks)
-    client_health = build_client_health_scores(clients, invoices, projects)
+    client_health = build_client_health_scores(clients, invoices, projects, health_config)
     return {
         "kpis": kpis,
         "projects": projects,
@@ -314,6 +446,8 @@ def load_dashboard_data():
         "workflow_events": workflow_events,
         "ai_insights": ai_insights,
         "client_health": client_health,
+        "agency_id": agency_id,
+        "health_config_file": meta["health_config"],
     }
 
 
@@ -341,11 +475,16 @@ def _suggested_client_action(tier, reasons):
     return "Maintain cadence; optional quarterly relationship review."
 
 
-def build_client_health_scores(clients, invoices, projects):
+def build_client_health_scores(clients, invoices, projects, health_config):
     """
     Strategic client health: Healthy / At Risk / Critical from invoices + projects + AR.
+    Thresholds come from config/health_*.json per demo profile.
     """
     tier_rank = {"critical": 0, "at_risk": 1, "healthy": 2}
+    cfg = health_config
+    billing_scope_high = frozenset(cfg["billing_scope_high_statuses"])
+    needs_review = cfg["billing_needs_review"]
+    late_billing = cfg["late_stage_billing"]
     rows = []
 
     for client in clients:
@@ -359,58 +498,77 @@ def build_client_health_scores(clients, invoices, projects):
         overdue = [inv for inv in client_invoices if inv["status"] == "Overdue"]
         if overdue:
             reasons.append("Pays late")
-            score += 4
+            score += int(cfg["overdue_base_score"])
             worst_days = max((inv.get("days_overdue") or 0) for inv in overdue)
-            if worst_days >= 14:
-                score += 2
-            elif worst_days >= 7:
-                score += 1
+            if worst_days >= int(cfg["overdue_worst_days_high"]):
+                score += int(cfg["overdue_worst_days_high_bonus"])
+            elif worst_days >= int(cfg["overdue_worst_days_mid"]):
+                score += int(cfg["overdue_worst_days_mid_bonus"])
 
+        p_floor = float(cfg["partial_balance_floor"])
         partials = [
             inv
             for inv in client_invoices
-            if inv["status"] == "Partial" and inv.get("balance_value", 0) >= 1000
+            if inv["status"] == "Partial" and inv.get("balance_value", 0) >= p_floor
         ]
         if partials and "Pays late" not in reasons:
             reasons.append("Pays late")
-            score += 2
+            score += int(cfg["partial_pays_late_score"])
         elif partials:
-            score += 1
+            score += int(cfg["partial_when_already_late_score"])
+
+        prog_delayed_lt = int(cfg["progress_delayed_lt"])
+        prog_nr_lt = int(cfg["progress_needs_review_lt"])
+        proj_delay_score = int(cfg["project_delayed_score"])
+        br_high = float(cfg["budget_ratio_high"])
+        br_mid = float(cfg["budget_ratio_mid"])
+        scope_hi = int(cfg["scope_exceeded_score_high"])
+        scope_mid = int(cfg["scope_exceeded_score_mid"])
+        ls_prog = int(cfg["late_stage_progress_gte"])
+        ls_score = int(cfg["late_stage_score"])
 
         for proj in client_projects:
             prog = int(proj.get("progress") or 0)
             billing = proj.get("billing_status") or ""
             ratio = _budget_used_ratio(proj)
 
-            if prog < 55 or (prog < 68 and billing == "Needs Review"):
+            if prog < prog_delayed_lt or (prog < prog_nr_lt and billing == needs_review):
                 if "Project delayed" not in reasons:
                     reasons.append("Project delayed")
-                score += 2
+                score += proj_delay_score
 
-            if ratio >= 0.58 and billing in {"Needs Review", "Invoice Pending"}:
+            if ratio >= br_high and billing in billing_scope_high:
                 if "Scope exceeded" not in reasons:
                     reasons.append("Scope exceeded")
-                score += 3
-            elif ratio >= 0.5 and billing == "Needs Review":
+                score += scope_hi
+            elif ratio >= br_mid and billing == needs_review:
                 if "Scope exceeded" not in reasons:
                     reasons.append("Scope exceeded")
-                score += 2
+                score += scope_mid
 
-            if billing == "Invoice Pending" and prog >= 75:
+            if billing == late_billing and prog >= ls_prog:
                 reasons.append("Late-stage billing risk")
-                score += 1
+                score += ls_score
 
         outstanding = parse_money(client.get("outstanding") or "$0")
-        if outstanding >= 3000:
+        oh = float(cfg["outstanding_high_gte"])
+        om = float(cfg["outstanding_mid_gte"])
+        ohs = int(cfg["outstanding_high_score"])
+        oms = int(cfg["outstanding_mid_score"])
+        if outstanding >= oh:
             reasons.append("High receivables exposure")
-            score += 2
-        elif outstanding >= 1500 and (overdue or partials):
+            score += ohs
+        elif outstanding >= om and (overdue or partials):
             reasons.append("High receivables exposure")
-            score += 1
+            score += oms
 
-        if score >= 7 or (overdue and outstanding >= 2000):
+        crit_score = int(cfg["tier_critical_min_score"])
+        crit_ar = float(cfg["tier_critical_overdue_outstanding_gte"])
+        at_risk_score = int(cfg["tier_at_risk_min_score"])
+
+        if score >= crit_score or (overdue and outstanding >= crit_ar):
             tier = "critical"
-        elif score >= 3:
+        elif score >= at_risk_score:
             tier = "at_risk"
         else:
             tier = "healthy"
@@ -467,7 +625,7 @@ def build_ai_insights(projects, invoices, tasks):
                 "Hi {client},\n\n"
                 "Quick reminder that invoice {invoice_id} is currently overdue. "
                 "Please share expected payment timing so we can keep delivery planning aligned.\n\n"
-                "Thank you,\nFlight Design Co."
+                "Thank you,\nOpsPilot"
             ),
         },
         {
@@ -477,7 +635,7 @@ def build_ai_insights(projects, invoices, tasks):
                 "We want to flag a schedule risk on {project}. "
                 "Current progress is {progress}% and we are prioritizing the final milestone tasks. "
                 "We will send a revised timeline by end of day.\n\n"
-                "Thanks,\nFlight Design Co."
+                "Thanks,\nOpsPilot"
             ),
         },
         {
@@ -486,7 +644,7 @@ def build_ai_insights(projects, invoices, tasks):
                 "Hi {client},\n\n"
                 "Confirming the latest scope change discussed today. "
                 "We will include it in the next delivery batch and reflect any effort adjustments in the upcoming invoice.\n\n"
-                "Best,\nFlight Design Co."
+                "Best,\nOpsPilot"
             ),
         },
     ]
@@ -594,7 +752,7 @@ def assistant_weekly_update(projects):
         )
     lines.append(
         "\nNext week we will prioritize final QA on anything in late production and confirm invoice timing "
-        "on pending milestones.\n\nThanks,\nFlight Design Co."
+        "on pending milestones.\n\nThanks,\nOpsPilot"
     )
     return "\n".join(lines)
 
@@ -685,13 +843,34 @@ def api_assistant():
     return jsonify({"answer": answer})
 
 
+@app.post("/api/agency")
+def api_agency():
+    body = request.get_json(silent=True) or {}
+    aid = (body.get("agency_id") or DEFAULT_AGENCY).strip()
+    if aid not in AGENCIES:
+        return jsonify({"error": "Unknown profile."}), 400
+    response = jsonify({"ok": True, "agency_id": aid, "label": AGENCIES[aid]["label"]})
+    response.set_cookie(AGENCY_COOKIE, aid, max_age=60 * 60 * 24 * 90, samesite="Lax", path="/")
+    return response
+
+
 @app.get("/")
 def home():
-    return render_template("index.html", data=load_dashboard_data())
+    agency_options = [{"id": aid, "label": AGENCIES[aid]["label"]} for aid in AGENCIES]
+    aid = get_current_agency_id()
+    meta = AGENCIES[aid]
+    return render_template(
+        "index.html",
+        data=load_dashboard_data(),
+        agency_options=agency_options,
+        current_agency_label=meta["label"],
+        browser_title_suffix=meta["browser_title"],
+    )
 
 
 # Run on import so production servers (e.g. Gunicorn) seed/migrate SQLite without `if __name__` block.
-initialize_db()
+for _agency_id in AGENCIES:
+    initialize_db(_agency_id)
 
 if __name__ == "__main__":
     app.run(debug=True)
